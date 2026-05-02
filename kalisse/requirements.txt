@@ -1,0 +1,70 @@
+# Django & DRF
+Django>=4.2,<5.0
+djangorestframework>=3.14
+djangorestframework-simplejwt>=5.3
+django-cors-headers>=4.3
+django-filter>=23.5
+django-storages>=1.14
+django-environ>=0.11
+
+# GIS & Geospatial
+psycopg2-binary>=2.9
+psycopg[binary]>=3.1
+gdal==3.6.2
+geos==3.11.1
+proj==9.1.0
+
+# Channels & WebSocket
+channels>=4.0
+channels-redis>=4.1
+daphne>=4.0
+
+# API Documentation
+drf-spectacular>=0.27
+
+# FastAPI services
+fastapi>=0.104
+uvicorn[standard]>=0.24
+pydantic>=2.5
+httpx>=0.25
+
+# AI & ML
+openai>=1.3
+whisper-openai>=20231117
+transformers>=4.35
+torch>=2.1
+
+# Image processing
+Pillow>=10.1
+opencv-python-headless>=4.8
+
+# QR Code generation
+qrcode[pil]>=7.4
+
+# Plus Code library
+openlocationcode>=1.0
+
+# Utilities
+python-dateutil>=2.8
+pytz>=2023.3
+requests>=2.31
+celery>=5.3
+redis>=5.0
+
+# Monitoring & Logging
+sentry-sdk>=1.38
+structlog>=23.2
+
+# Testing
+pytest>=7.4
+pytest-django>=4.7
+pytest-asyncio>=0.21
+factory-boy>=3.3
+coverage>=7.3
+
+# Development
+black>=23.11
+flake8>=6.1
+isort>=5.12
+mypy>=1.7
+pre-commit>=3.6
