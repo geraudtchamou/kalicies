@@ -1,0 +1,172 @@
+version: '3.8'
+
+services:
+  # PostgreSQL with PostGIS
+  postgres:
+    image: postgis/postgis:15-3.3
+    container_name: kalisse-postgres
+    environment:
+      POSTGRES_DB: ${DB_NAME:-kalisse}
+      POSTGRES_USER: ${DB_USER:-kalisse_user}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-kalisse_password}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./config/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-kalisse_user}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Redis for caching and channels
+  redis:
+    image: redis:7-alpine
+    container_name: kalisse-redis
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_data:/data
+      - ./config/redis/redis.conf:/usr/local/etc/redis/redis.conf
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Django Application
+  django:
+    build:
+      context: .
+      dockerfile: docker/django/Dockerfile
+    container_name: kalisse-django
+    command: >
+      sh -c "python manage.py migrate &&
+             python manage.py collectstatic --noinput &&
+             gunicorn kalisse.core.wsgi:application --bind 0.0.0.0:8000"
+    volumes:
+      - ./backend/django_app:/app
+      - static_volume:/app/staticfiles
+      - media_volume:/app/media
+    env_file:
+      - .env
+    environment:
+      - DB_HOST=postgres
+      - REDIS_HOST=redis
+      - DJANGO_SETTINGS_MODULE=kalisse.core.settings.development
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+
+  # FastAPI Navigation Service
+  navigation-service:
+    build:
+      context: .
+      dockerfile: docker/fastapi/Dockerfile
+    container_name: kalisse-navigation-service
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8001 --reload
+    volumes:
+      - ./backend/fastapi_services/navigation_service:/app
+    environment:
+      - DATABASE_URL=postgresql://${DB_USER:-kalisse_user}:${DB_PASSWORD:-kalisse_password}@postgres:5432/${DB_NAME:-kalisse}
+    depends_on:
+      - postgres
+    ports:
+      - "8001:8001"
+
+  # FastAPI AI Service
+  ai-service:
+    build:
+      context: .
+      dockerfile: docker/fastapi/Dockerfile
+    container_name: kalisse-ai-service
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8002 --reload
+    volumes:
+      - ./backend/fastapi_services/ai_service:/app
+    environment:
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+    ports:
+      - "8002:8002"
+
+  # FastAPI Realtime Service (WebSocket)
+  realtime-service:
+    build:
+      context: .
+      dockerfile: docker/fastapi/Dockerfile
+    container_name: kalisse-realtime-service
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8003 --reload
+    volumes:
+      - ./backend/fastapi_services/realtime_service:/app
+    environment:
+      - REDIS_HOST=redis
+    depends_on:
+      - redis
+    ports:
+      - "8003:8003"
+
+  # Celery Worker
+  celery-worker:
+    build:
+      context: .
+      dockerfile: docker/django/Dockerfile
+    container_name: kalisse-celery-worker
+    command: celery -A kalisse.core worker --loglevel=info
+    volumes:
+      - ./backend/django_app:/app
+      - media_volume:/app/media
+    env_file:
+      - .env
+    environment:
+      - DB_HOST=postgres
+      - REDIS_HOST=redis
+    depends_on:
+      - postgres
+      - redis
+
+  # Celery Beat (Scheduled Tasks)
+  celery-beat:
+    build:
+      context: .
+      dockerfile: docker/django/Dockerfile
+    container_name: kalisse-celery-beat
+    command: celery -A kalisse.core beat --loglevel=info
+    volumes:
+      - ./backend/django_app:/app
+    env_file:
+      - .env
+    environment:
+      - DB_HOST=postgres
+      - REDIS_HOST=redis
+    depends_on:
+      - postgres
+      - redis
+
+  # Nginx Reverse Proxy
+  nginx:
+    image: nginx:alpine
+    container_name: kalisse-nginx
+    volumes:
+      - ./config/nginx/nginx.conf:/etc/nginx/nginx.conf
+      - static_volume:/app/staticfiles
+      - media_volume:/app/media
+    ports:
+      - "80:80"
+      - "443:443"
+    depends_on:
+      - django
+
+volumes:
+  postgres_data:
+  redis_data:
+  static_volume:
+  media_volume:
+
+networks:
+  default:
+    name: kalisse-network
